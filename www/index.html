@@ -56,7 +56,13 @@ eave commit -m 'Track Zsh configuration'</code></pre>
     </section>
     <section id="compatibility">
       <h2>Already using yadm?</h2>
-      <p>Eave uses the same repository layout, config paths, and config keys. Try <code>eave status</code>; no migration is required for a yadm 3 repository.</p>
+      <p>For an existing yadm 3 setup, install Eave and check that both commands report the same Git repository:</p>
+      <pre><code>yadm introspect repo
+eave introspect repo
+eave status
+eave list -a</code></pre>
+      <p>Carry over any path overrides, such as <code>--yadm-repo</code> or <code>--yadm-data</code>. If the paths match, use <code>eave</code> in place of <code>yadm</code>. Your history, staging area, remotes, and files stay where they are. No init or clone required.</p>
+      <p>For a pre-yadm-3 layout, back up the repository and run <code>yadm upgrade</code> before switching.</p>
     </section>
   </main>
 </body>

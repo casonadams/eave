@@ -44,3 +44,23 @@ eave commit -m 'Track Zsh configuration'
 Set a remote with `eave remote add origin <url>` and push as you would with Git.
 On a new machine, use `eave clone <url> --no-bootstrap` to check out missing
 files without replacing existing files or running bootstrap.
+
+## Switch from yadm
+
+If you already use yadm 3 on this machine, install Eave and run:
+
+```sh
+yadm introspect repo
+eave introspect repo
+eave status
+eave list -a
+```
+
+The first two commands should print the same repository path, normally
+`~/.local/share/yadm/repo.git`. If you use path overrides such as
+`--yadm-repo` or `--yadm-data`, pass the same flags to Eave.
+
+Once the paths match, use `eave` in place of `yadm`. Your history, staged
+changes, remotes, and files stay where they are. Don't run `eave init` or
+`eave clone` for an existing local setup. For a pre-yadm-3 layout, back up
+your dotfiles repository and run `yadm upgrade` before switching.
