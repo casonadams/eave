@@ -30,7 +30,7 @@ archive for your platform. Build from a checkout with `cargo install --locked --
 Or install with [mise](https://mise.jdx.dev/) and a Rust toolchain:
 
 ```sh
-mise use -g cargo:eave@0.1.0
+mise use -g cargo:eave@latest
 ```
 
 Archives include the binary, Zsh plugin, and man page. If you installed only
