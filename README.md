@@ -10,15 +10,14 @@ Install from crates.io with `cargo install --locked eave`, or check
 [GitHub Releases](https://github.com/casonadams/eave/releases) for a prebuilt
 archive for your platform. Build from a checkout with `cargo install --locked --path .`.
 
-On Linux x86-64, [mise](https://mise.jdx.dev/) can install the prebuilt
-0.1.0 release without compiling:
+Or install with [mise](https://mise.jdx.dev/) and a Rust toolchain:
 
 ```sh
-mise use -g github:casonadams/eave@0.1.0
+mise use -g cargo:eave@0.1.0
 ```
 
-Archives include the binary, Zsh plugin, and man page. Cargo only installs the
-binary; it can print both assets:
+Archives include the binary, Zsh plugin, and man page. If you installed only
+the binary, it can print the completion and man page:
 
 ```zsh
 source <(eave completion zsh)  # after compinit or zload setup
