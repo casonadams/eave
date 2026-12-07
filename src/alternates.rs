@@ -1,10 +1,11 @@
+mod selection;
 #[path = "alternate_template.rs"]
 mod template;
 
 use crate::context::{Context, code, executable};
 use crate::{exclude, secrets};
-use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::cell::OnceCell;
+use std::collections::HashSet;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions};
@@ -37,64 +38,44 @@ fn process(ctx: &Context, loud: bool) -> io::Result<i32> {
     let encrypted = secrets::selected(ctx)?;
 
     let alt_dir = ctx.dir.join("alt");
-    let mut targets: HashMap<PathBuf, Option<Choice>> = HashMap::new();
-    let mut invalid = Vec::new();
-    let mut local = None;
-    let mut order = 0;
-    for path in tracked
-        .stdout
-        .split(|&b| b == 0)
-        .chain(encrypted.iter().map(|name| name.as_bytes()))
-    {
-        let Some(split) = path.windows(2).position(|part| part == b"##") else {
-            continue;
-        };
-        let conditions = path[split + 2..]
-            .split(|&byte| byte == b'/')
-            .next()
-            .unwrap();
-        let source = ctx
-            .work
-            .join(OsStr::from_bytes(&path[..split + 2 + conditions.len()]));
-        let base = ctx.work.join(OsStr::from_bytes(&path[..split]));
-        let target = match base.strip_prefix(&alt_dir) {
-            Ok(relative) => ctx.work.join(relative),
-            Err(_) => base,
-        };
-        let slot = targets.entry(target).or_default();
-        let local = local.get_or_insert_with(|| Local::read(ctx));
-        match score(ctx, local, &source, conditions, loud) {
-            Match::Valid(points, processor) => {
-                if let Some(old) = slot {
-                    let better = match (processor, old.processor) {
-                        (Some(_), None) => true,
-                        (None, Some(_)) => false,
-                        (Some(_), Some(_)) => points >= old.points,
-                        (None, None) => points > old.points,
-                    };
-                    if better {
-                        *old = Choice {
-                            source,
-                            points,
-                            processor,
-                            order: old.order,
-                        };
-                    }
-                } else {
-                    *slot = Some(Choice {
-                        source,
-                        points,
-                        processor,
-                        order,
-                    });
-                    order += 1;
+    let local = OnceCell::new();
+    let selected = selection::select(
+        tracked
+            .stdout
+            .split(|&b| b == 0)
+            .chain(encrypted.iter().map(|name| name.as_bytes())),
+        &ctx.work,
+        &alt_dir,
+        || local.get_or_init(|| Local::read(ctx)),
+        |source, value| {
+            if source.is_dir() {
+                return selection::Template::Directory;
+            }
+            match Processor::choose(ctx, value) {
+                Some(processor) => selection::Template::Processor(processor),
+                None => {
+                    log(
+                        ctx,
+                        loud,
+                        format_args!(
+                            "No supported template processor for template {}",
+                            source.display()
+                        ),
+                    );
+                    selection::Template::Unsupported
                 }
             }
-            Match::Invalid => invalid.push(source),
-            Match::No => {}
-        }
-    }
+        },
+    );
+    apply(ctx, local.get(), selected, loud)
+}
 
+fn apply(
+    ctx: &Context,
+    local: Option<&Local>,
+    selection::Selection { targets, invalid }: selection::Selection,
+    loud: bool,
+) -> io::Result<i32> {
     let mut winners: Vec<_> = targets
         .iter()
         .filter_map(|(target, choice)| choice.as_ref().map(|choice| (target, choice)))
@@ -124,7 +105,7 @@ fn process(ctx: &Context, loud: bool) -> io::Result<i32> {
         let result = if let Some(processor) = choice.processor {
             template::write(
                 ctx,
-                local.as_ref().unwrap(),
+                local.expect("a selected template has local settings"),
                 processor,
                 source,
                 target,
@@ -184,78 +165,6 @@ fn process(ctx: &Context, loud: bool) -> io::Result<i32> {
         eprintln!("***********");
     }
     Ok(0)
-}
-
-struct Choice {
-    source: PathBuf,
-    points: usize,
-    processor: Option<Processor>,
-    order: usize,
-}
-
-enum Match {
-    No,
-    Invalid,
-    Valid(usize, Option<Processor>),
-}
-
-fn score(ctx: &Context, local: &Local, source: &Path, conditions: &[u8], loud: bool) -> Match {
-    if conditions.is_empty() {
-        return Match::No;
-    }
-    let mut points = 0;
-    let mut processor = None;
-    for field in conditions
-        .strip_suffix(b",")
-        .unwrap_or(conditions)
-        .split(|&b| b == b',')
-    {
-        let (label, value) = split_at_byte(field, b'.');
-        let (negate, label) = label
-            .strip_prefix(b"~")
-            .map_or((false, label), |label| (true, label));
-        let label = if label.iter().any(u8::is_ascii_uppercase) {
-            Cow::Owned(label.to_ascii_lowercase())
-        } else {
-            Cow::Borrowed(label)
-        };
-        let (matches, weight) = match label.as_ref() {
-            b"default" if !negate => (true, 0),
-            b"a" | b"arch" => (equal(value, local.arch.as_bytes()), 1),
-            b"o" | b"os" => (equal(value, local.os.as_bytes()), 2),
-            b"d" | b"distro" => (distro_equal(value, local.distro.as_bytes()), 4),
-            b"f" | b"distro_family" => (distro_equal(value, local.distro_family.as_bytes()), 8),
-            b"c" | b"class" => (local.has_class(value), 16),
-            b"h" | b"hostname" => (equal(value, local.hostname.as_bytes()), 32),
-            b"u" | b"user" => (equal(value, local.user.as_bytes()), 64),
-            b"e" | b"extension" => continue,
-            b"t" | b"template" | b"yadm" if !negate && !source.is_dir() => {
-                processor = Processor::choose(ctx, value);
-                if processor.is_none() {
-                    log(
-                        ctx,
-                        loud,
-                        format_args!(
-                            "No supported template processor for template {}",
-                            source.display()
-                        ),
-                    );
-                    return Match::No;
-                }
-                (true, 0)
-            }
-            _ => return Match::Invalid,
-        };
-        if matches == negate {
-            return Match::No;
-        }
-        points += weight + if negate { 0 } else { 1000 };
-    }
-    if points == 0 {
-        Match::No
-    } else {
-        Match::Valid(points, processor)
-    }
 }
 
 #[derive(Default)]
