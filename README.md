@@ -12,7 +12,7 @@ Homebrew:
 brew install casonadams/tap/eave
 ```
 
-Fedora (DNF; Eave 0.1.0 is available for x86-64):
+Fedora (DNF; x86-64 and ARM64):
 
 ```sh
 curl -fsSLO https://casonadams.github.io/eave/rpm/eave.repo
