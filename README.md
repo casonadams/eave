@@ -14,6 +14,14 @@ normally stage the repository's own files.
 Install from crates.io with `cargo install --locked eave`, or check
 [GitHub Releases](https://github.com/casonadams/eave/releases) for a prebuilt
 archive for your platform. Build from a checkout with `cargo install --locked --path .`.
+
+On Linux x86-64, [mise](https://mise.jdx.dev/) can install the prebuilt
+0.1.0 release without compiling:
+
+```sh
+mise use -g github:casonadams/eave@0.1.0
+```
+
 Archives include the binary, Zsh plugin, and man page. Cargo only installs the
 binary; it can print both assets:
 
