@@ -1,0 +1,6 @@
+Types: deb
+URIs: https://casonadams.github.io/eave/apt/
+Suites: stable
+Components: main
+Architectures: amd64 arm64
+Signed-By: /etc/apt/keyrings/eave-archive-keyring.asc

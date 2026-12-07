@@ -41,20 +41,31 @@
     </header>
     <section id="install">
       <h2>Install</h2>
+      <p>Eave requires <a href="https://git-scm.com/">Git</a>. Homebrew, APT, and DNF install it as a dependency.</p>
       <p>Homebrew (macOS and Linux):</p>
       <pre><code>brew install casonadams/tap/eave</code></pre>
+      <p>Debian 13+ and Ubuntu 24.04+ (signed APT; amd64 and arm64):</p>
+      <pre><code>curl -fsSLO https://casonadams.github.io/eave/apt/eave-archive-keyring.asc
+curl -fsSLO https://casonadams.github.io/eave/apt/eave.sources
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo install -m 0644 eave-archive-keyring.asc /etc/apt/keyrings/
+sudo install -m 0644 eave.sources /etc/apt/sources.list.d/
+sudo apt update
+sudo apt install eave</code></pre>
+      <p>APT signing key fingerprint: <code>3460 85C9 D53A 1AF3 77DF 70D7 C5DA 0C01 4FF6 E270</code>. Standalone <code>.deb</code> files are available in <a href="https://github.com/casonadams/eave/releases">GitHub Releases</a>.</p>
       <p>Fedora (DNF; x86-64 and ARM64):</p>
       <pre><code>curl -fsSLO https://casonadams.github.io/eave/rpm/eave.repo
 sudo install -m 0644 eave.repo /etc/yum.repos.d/eave.repo
 sudo dnf install eave</code></pre>
       <p>DNF verifies the repository and package signatures. Signing key fingerprint: <code>34A6 EE26 A6E9 5FB4 9B9F 445A E611 A09F 0F7B 5CB4</code>.</p>
-      <p>Install from crates.io or check GitHub Releases for a prebuilt archive for your platform:</p>
+      <p>Install from <a href="https://crates.io/crates/eave">crates.io</a> or check GitHub Releases for a prebuilt archive for your platform:</p>
       <pre><code>cargo install --locked eave</code></pre>
       <p>Or install with <a href="https://mise.jdx.dev/">mise</a> and a Rust toolchain:</p>
       <pre><code>mise use -g cargo:eave@latest</code></pre>
       <p>The archive ships the binary, Zsh plugin, and man page. If you installed only the binary, it can print the last two. Run the first line after Zsh completion initialization:</p>
       <pre><code>source &lt;(eave completion zsh)
 eave man | man -l -</code></pre>
+      <p>If you use <a href="https://github.com/casonadams/zload">zload</a>, run <code>zload casonadams/eave</code> instead of sourcing the completion script. Install the Eave binary separately.</p>
     </section>
     <section id="quick-start">
       <h2>Quick start</h2>

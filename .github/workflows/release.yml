@@ -91,18 +91,26 @@ jobs:
 
   checksums:
     needs: [release-please, build-release]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     env:
       TAG: ${{ needs.release-please.outputs.tag }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+          persist-credentials: false
       - run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'eave-*.tar.gz' --dir dist
+      - name: Build and upload Debian packages
+        run: |
+          bash packaging/build-debs.sh "$TAG" dist dist
+          gh release upload "$TAG" dist/eave_*.deb --repo "$GITHUB_REPOSITORY" --clobber
       - name: Upload checksums
         working-directory: dist
         run: |
-          sha256sum -- eave-*.tar.gz > SHA256SUMS
+          sha256sum -- eave-*.tar.gz eave_*.deb > SHA256SUMS
           gh release upload "$TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
 
   refresh-package-site:
@@ -111,7 +119,7 @@ jobs:
     permissions:
       actions: write
     steps:
-      - name: Refresh the signed DNF repository
+      - name: Refresh the signed package repositories
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main

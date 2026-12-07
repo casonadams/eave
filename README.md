@@ -6,11 +6,28 @@ An eave is the edge of a roof. This one keeps the dotfiles in `$HOME` under Git.
 
 ## Install
 
+Eave requires [Git](https://git-scm.com/). Homebrew, APT, and DNF install it as a dependency.
+
 Homebrew:
 
 ```sh
 brew install casonadams/tap/eave
 ```
+
+Debian 13+ and Ubuntu 24.04+ (signed APT; `amd64` and `arm64`):
+
+```sh
+curl -fsSLO https://casonadams.github.io/eave/apt/eave-archive-keyring.asc
+curl -fsSLO https://casonadams.github.io/eave/apt/eave.sources
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo install -m 0644 eave-archive-keyring.asc /etc/apt/keyrings/
+sudo install -m 0644 eave.sources /etc/apt/sources.list.d/
+sudo apt update
+sudo apt install eave
+```
+
+APT signing key fingerprint: `3460 85C9 D53A 1AF3 77DF 70D7 C5DA 0C01 4FF6 E270`.
+Standalone `.deb` files are also available in [GitHub Releases](https://github.com/casonadams/eave/releases).
 
 Fedora (DNF; x86-64 and ARM64):
 
@@ -23,8 +40,8 @@ sudo dnf install eave
 DNF checks both repository metadata and package signatures. The signing key
 fingerprint is `34A6 EE26 A6E9 5FB4 9B9F 445A E611 A09F 0F7B 5CB4`.
 
-Install from crates.io with `cargo install --locked eave`, or check
-[GitHub Releases](https://github.com/casonadams/eave/releases) for a prebuilt
+Install from [crates.io](https://crates.io/crates/eave) with `cargo install --locked eave`,
+or check [GitHub Releases](https://github.com/casonadams/eave/releases) for a prebuilt
 archive for your platform. Build from a checkout with `cargo install --locked --path .`.
 
 Or install with [mise](https://mise.jdx.dev/) and a Rust toolchain:
