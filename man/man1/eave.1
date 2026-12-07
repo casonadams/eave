@@ -1,0 +1,88 @@
+.TH EAVE 1
+.SH NAME
+eave \- manage dotfiles with Git
+.SH SYNOPSIS
+.B eave
+.I command
+.RI [ options ]
+.SH DESCRIPTION
+Eave manages dotfiles in place. It uses a separate Git repository and an
+existing directory as its work tree, normally the home directory. Git commands
+and aliases not handled by Eave are forwarded to Git. For safety,
+.B eave clean
+is disabled.
+.SH QUICK START
+.TP
+.B eave init
+Start tracking dotfiles. Use
+.BI \-w " directory"
+to select a different work tree.
+.TP
+.BI eave clone " url"
+Fetch an existing dotfile repository and check out missing files. Existing local
+files are not replaced. Pass
+.B \-\-no\-bootstrap
+to skip the bootstrap script or
+.B \-\-bootstrap
+to run it without a prompt.
+.TP
+.B eave add ~/.zshrc
+Stage a file, then save changes with
+.B eave commit
+and send them to the configured remote with
+.BR "eave push" .
+.TP
+.B eave status
+Show changes. Untracked files are hidden by default.
+.SH COMMANDS
+.TP
+.B eave list \fR[\fB\-a\fR]
+List tracked files in the current directory or, with
+.BR \-a ,
+in the entire work tree.
+.TP
+.B eave config
+Read or change Eave settings. Use
+.B eave gitconfig
+for the repository's Git settings.
+.TP
+.BR "eave alt" , " eave perms" , " eave bootstrap"
+Apply alternate files, tighten private-file permissions, or run the bootstrap
+script, respectively.
+.TP
+.BR "eave encrypt" , " eave decrypt" " [\fB\-l\fR]"
+Encrypt files selected by the encryption patterns, or extract them from the
+archive. Use
+.B \-l
+to list the contents without extracting.
+.TP
+.BI eave enter " [command]"
+Run a shell or command with the Git repository environment set.
+.TP
+.B eave upgrade
+Migrate legacy yadm storage paths to the current layout.
+.TP
+.B eave completion zsh
+Print the Zsh completion script. Filename completion after
+.B eave add
+uses Zsh directly, without starting Git or Eave.
+.TP
+.B eave man
+Print this manual in roff format. To read it without installing the page, run
+.BR "eave man | man -l -" .
+.SH FILES
+Eave retains yadm's paths and config keys so existing repositories do not need
+migration. By default it uses
+.I ~/.config/yadm
+for configuration and
+.I ~/.local/share/yadm/repo.git
+for the repository, respecting
+.B XDG_CONFIG_HOME
+and
+.BR XDG_DATA_HOME .
+Run
+.B eave introspect switches
+for path overrides.
+.SH SEE ALSO
+.BR git (1),
+.BR yadm (1)

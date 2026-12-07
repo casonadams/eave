@@ -1,0 +1,16 @@
+[package]
+name = "eave"
+version = "0.1.0"
+edition = "2024"
+description = "A Git-backed dotfile manager compatible with yadm repositories"
+license = "MIT"
+repository = "https://github.com/casonadams/eave"
+homepage = "https://casonadams.github.io/eave/"
+readme = "README.md"
+exclude = ["/.github/", "/www/", "/release-please-config.json", "/.release-please-manifest.json"]
+
+[[bin]]
+name = "eave"
+path = "src/main.rs"
+
+[dependencies]

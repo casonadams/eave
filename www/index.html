@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Eave is a small, Git-backed dotfile manager for tracking files in place.">
+  <title>Eave | Dotfiles, in place</title>
+  <style>
+    :root { color-scheme: light dark; --ink: #20312b; --paper: #f7f4eb; --card: #ede9dd; --link: #17604c; }
+    @media (prefers-color-scheme: dark) { :root { --ink: #e4efe3; --paper: #171f1b; --card: #253029; --link: #a5e4c8; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.65 system-ui, sans-serif; }
+    main { max-width: 54rem; margin: auto; padding: clamp(1.25rem, 5vw, 3rem); }
+    header { padding-block: 1.5rem 2.75rem; border-bottom: 1px solid var(--link); }
+    h1, h2 { font-family: Georgia, serif; letter-spacing: -.035em; line-height: 1.1; }
+    h1 { font-size: clamp(3rem, 10vw, 6rem); margin: .25em 0; }
+    h2 { font-size: 2rem; }
+    section { margin-block: 2.5rem; }
+    p { max-width: 62ch; }
+    a { color: var(--link); text-underline-offset: .2em; }
+    pre { overflow-x: auto; padding: 1rem; border-radius: .35rem; background: var(--card); }
+    code { font-family: ui-monospace, monospace; }
+    nav { display: flex; gap: 1.25rem; flex-wrap: wrap; }
+    .eyebrow { font-weight: 700; letter-spacing: .14em; text-transform: uppercase; font-size: .8rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Git-backed dotfiles</p>
+      <h1>Eave</h1>
+      <p>Track dotfiles where they already live. Use Git commands you know, without keeping a second copy of your home configuration.</p>
+      <nav aria-label="Project">
+        <a href="#install">Install</a>
+        <a href="#quick-start">Quick start</a>
+        <a href="https://github.com/casonadams/eave/releases">Releases</a>
+        <a href="https://github.com/casonadams/eave">Source</a>
+      </nav>
+    </header>
+    <section id="install">
+      <h2>Install</h2>
+      <p>Download a prebuilt archive from GitHub Releases or, once published, install from crates.io:</p>
+      <pre><code>cargo install --locked eave</code></pre>
+      <p>The archive ships the binary, Zsh plugin, and man page. If you install with Cargo, the binary can print the last two. Run the first line after Zsh completion initialization:</p>
+      <pre><code>source &lt;(eave completion zsh)
+eave man | man -l -</code></pre>
+    </section>
+    <section id="quick-start">
+      <h2>Quick start</h2>
+      <pre><code>eave init
+eave add ~/.zshrc
+eave commit -m 'Track Zsh configuration'</code></pre>
+      <p>On a new machine, run <code>eave clone &lt;url&gt; --no-bootstrap</code>. Existing files are left alone.</p>
+    </section>
+    <section id="compatibility">
+      <h2>Already using yadm?</h2>
+      <p>Eave uses the same repository layout, config paths, and config keys. Try <code>eave status</code>; no migration is required for a yadm 3 repository.</p>
+    </section>
+  </main>
+</body>
+</html>
