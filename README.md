@@ -11,9 +11,9 @@ normally stage the repository's own files.
 
 ## Install
 
-Build from a checkout with `cargo install --locked --path .`. After the first
-release, use `cargo install --locked eave` or download the archive for your
-platform from [GitHub Releases](https://github.com/casonadams/eave/releases).
+Install from crates.io with `cargo install --locked eave`, or check
+[GitHub Releases](https://github.com/casonadams/eave/releases) for a prebuilt
+archive for your platform. Build from a checkout with `cargo install --locked --path .`.
 Archives include the binary, Zsh plugin, and man page. Cargo only installs the
 binary; it can print both assets:
 
@@ -41,19 +41,15 @@ files without replacing existing files or running bootstrap.
 
 Release Please opens release PRs from Conventional Commits on `main`. Merging a
 release PR triggers crates.io publication and builds the release archives and
-`SHA256SUMS`. Configure these settings before the first release:
+`SHA256SUMS`. Version 0.1.0 was published manually and is the release baseline.
 
 1. In **Settings > Actions > General**, allow GitHub Actions to create pull
    requests before running Release Please. If the first run failed because this
    setting was off, rerun **Release** after enabling it.
 2. In **Settings > Pages**, select **GitHub Actions** as the source. Run
    **Deploy GitHub Pages** on `main` if the first attempt failed.
-3. Before merging the first release PR, create the `crates-io` Actions
-   environment and add an expiring `CARGO_REGISTRY_TOKEN` secret allowed to
-   publish a new crate.
-4. After the first publish, register `release.yml` and the `crates-io` environment
-   under **Trusted Publishing** for `eave` on crates.io. Remove the GitHub secret
-   so the next release uses OIDC, then revoke the token after that release
-   succeeds.
+3. Before the next release, create the `crates-io` Actions environment and
+   register `release.yml` and that environment under **Trusted Publishing**
+   for `eave` on crates.io. Leave `CARGO_REGISTRY_TOKEN` unset to use OIDC.
 
 The Pages workflow deploys `www/` separately on changes to the site or workflow.
