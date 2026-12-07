@@ -1,13 +1,8 @@
 # Eave
 
-Manage dotfiles in place with Git. Eave uses yadm's repository layout, paths,
-and configuration keys, so you can use your existing yadm repository directly.
+*In the beginning, there was yadm. Then came Eave.*
 
-By default, Eave installs encryption patterns as Git exclusions before
-forwarding Git commands. They do not untrack files already in Git, and Git can
-override them with `git add -f` or a higher-priority `.gitignore` rule.
-Git storage inside the working tree is also excluded so a bulk add does not
-normally stage the repository's own files.
+An eave is the edge of a roof. This one keeps the dotfiles in `$HOME` under Git.
 
 ## Install
 
@@ -44,6 +39,12 @@ eave commit -m 'Track Zsh configuration'
 Set a remote with `eave remote add origin <url>` and push as you would with Git.
 On a new machine, use `eave clone <url> --no-bootstrap` to check out missing
 files without replacing existing files or running bootstrap.
+
+By default, Eave installs encryption patterns as Git exclusions before
+forwarding Git commands. They do not untrack files already in Git, and Git can
+override them with `git add -f` or a higher-priority `.gitignore` rule.
+Git storage inside the working tree is also excluded so a bulk add does not
+normally stage the repository's own files.
 
 ## Switch from yadm
 
