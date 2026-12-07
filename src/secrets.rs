@@ -4,7 +4,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -83,7 +83,11 @@ fn metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
 
 fn read_patterns(ctx: &Context) -> io::Result<Option<Vec<u8>>> {
     if metadata(&ctx.encrypt)?.is_some_and(|m| m.is_file()) {
-        fs::read(&ctx.encrypt).map(Some)
+        match fs::read(&ctx.encrypt) {
+            Ok(source) => Ok(Some(source)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
     } else {
         Ok(None)
     }
@@ -104,15 +108,24 @@ pub(crate) fn selected(ctx: &Context) -> io::Result<&[OsString]> {
 }
 
 fn update_excludes(ctx: &Context, source: &[u8]) -> io::Result<()> {
-    if ctx.repo.is_dir() && ctx.enabled("yadm.auto-exclude") {
-        let entries = rules(source)
-            .map(|(excluded, raw)| {
-                let mut entry = OsString::from(if excluded { "!/" } else { "/" });
-                entry.push(OsStr::from_bytes(raw));
-                entry
-            })
-            .collect::<Vec<_>>();
-        exclude::update(ctx, Part::Encrypted, &entries)?;
+    let entries = rules(source)
+        .map(|(excluded, raw)| {
+            let mut entry = OsString::from(if excluded { "!/" } else { "/" });
+            entry.push(OsStr::from_bytes(raw));
+            entry
+        })
+        .collect::<Vec<_>>();
+    exclude::update(ctx, Part::Encrypted, &entries)
+}
+
+pub(crate) fn sync_excludes(ctx: &Context) -> io::Result<()> {
+    if ctx.repo.is_dir() {
+        let source = if ctx.enabled("yadm.auto-exclude") {
+            read_patterns(ctx)?
+        } else {
+            None
+        };
+        update_excludes(ctx, source.as_deref().unwrap_or_default())?;
     }
     Ok(())
 }
@@ -175,20 +188,183 @@ pub(crate) fn decrypt(ctx: &Context, list: bool) -> io::Result<i32> {
     if !metadata(&ctx.archive)?.is_some_and(|m| m.is_file()) {
         return Err(missing(&ctx.archive));
     }
-    if let Some(source) = read_patterns(ctx)? {
-        update_excludes(ctx, &source)?;
-    }
+    sync_excludes(ctx)?;
     let cipher = cipher(ctx, &ctx.archive, true)?;
     let mut tar = Command::new("tar");
-    tar.current_dir(&ctx.work)
-        .args([if list { "-tvf" } else { "-xvf" }, "-"]);
-    if !pipeline(cipher, tar)? {
-        return Err(io::Error::other("Unable to extract encrypted files."));
-    }
-    if !list {
+    let failed = || io::Error::other("Unable to extract encrypted files.");
+    if list {
+        tar.current_dir(&ctx.work).args(["-tvf", "-"]);
+        if !pipeline(cipher, tar)? {
+            return Err(failed());
+        }
+    } else {
+        // The outer directory stays private even if tar restores permissions on ".".
+        let stage = ExtractTemp::create(&std::env::temp_dir())?;
+        let payload = stage.0.join("payload");
+        fs::create_dir(&payload)?;
+        tar.current_dir(&payload)
+            .env_remove("TAR_OPTIONS")
+            .args(["--no-same-owner", "-xvf", "-"]);
+        if !pipeline(cipher, tar)? {
+            return Err(failed());
+        }
+        make_dir_accessible(&payload, fs::symlink_metadata(&payload)?.permissions())?;
+        let work = fs::canonicalize(&ctx.work)?;
+        let entries = InstallEntry::preflight(&payload, &work)?;
+        InstallEntry::install_all(&entries, &payload, &work)?;
         println!("All files decrypted.");
     }
     Ok(0)
+}
+
+struct ExtractTemp(PathBuf);
+
+impl ExtractTemp {
+    fn create(parent: &Path) -> io::Result<Self> {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        loop {
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = parent.join(format!(".yadm-decrypt-{}-{id}", std::process::id()));
+            match fs::DirBuilder::new().mode(0o700).create(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
+
+impl Drop for ExtractTemp {
+    fn drop(&mut self) {
+        fn unlock_dirs(path: &Path) {
+            let Ok(metadata) = fs::symlink_metadata(path) else {
+                return;
+            };
+            if !metadata.is_dir() || make_dir_accessible(path, metadata.permissions()).is_err() {
+                return;
+            }
+            if let Ok(entries) = fs::read_dir(path) {
+                for entry in entries.flatten() {
+                    unlock_dirs(&entry.path());
+                }
+            }
+        }
+        if fs::remove_dir_all(&self.0).is_err() {
+            unlock_dirs(&self.0);
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+}
+
+fn make_dir_accessible(path: &Path, permissions: fs::Permissions) -> io::Result<()> {
+    let mode = permissions.mode();
+    if mode & 0o700 != 0o700 {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode | 0o700))?;
+    }
+    Ok(())
+}
+
+struct InstallEntry {
+    name: OsString,
+    directory: Option<(fs::Permissions, Vec<Self>)>,
+}
+
+impl InstallEntry {
+    fn preflight(source: &Path, dest: &Path) -> io::Result<Vec<Self>> {
+        let mut entries = Vec::new();
+        for entry in fs::read_dir(source)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let from = entry.path();
+            let to = dest.join(&name);
+            let kind = entry.file_type()?;
+            if !(kind.is_dir() || kind.is_file() || kind.is_symlink()) {
+                return Err(io::Error::other(format!(
+                    "Unsupported encrypted archive entry: {}",
+                    to.display()
+                )));
+            }
+            Self::check_destination(&to, kind.is_dir())?;
+            let directory = if kind.is_dir() {
+                let permissions = entry.metadata()?.permissions();
+                make_dir_accessible(&from, permissions.clone())?;
+                Some((permissions, Self::preflight(&from, &to)?))
+            } else {
+                None
+            };
+            entries.push(Self { name, directory });
+        }
+        Ok(entries)
+    }
+
+    fn check_destination(path: &Path, directory: bool) -> io::Result<bool> {
+        match fs::symlink_metadata(path) {
+            Ok(m)
+                if (directory && m.is_dir()) || (!directory && (m.is_file() || m.is_symlink())) =>
+            {
+                Ok(true)
+            }
+            Ok(_) => Err(io::Error::other(format!(
+                "Encrypted archive entry conflicts with {}",
+                path.display()
+            ))),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn install_all(entries: &[Self], source: &Path, dest: &Path) -> io::Result<()> {
+        for entry in entries {
+            let from = source.join(&entry.name);
+            let to = dest.join(&entry.name);
+            let exists = Self::check_destination(&to, entry.directory.is_some())?;
+            if let Some((permissions, children)) = &entry.directory {
+                if !exists {
+                    fs::DirBuilder::new().mode(0o700).create(&to)?;
+                }
+                Self::install_all(children, &from, &to)?;
+                if !exists {
+                    fs::set_permissions(&to, permissions.clone())?;
+                }
+            } else if let Err(e) = fs::rename(&from, &to) {
+                if e.kind() != io::ErrorKind::CrossesDevices {
+                    return Err(e);
+                }
+                install_across_devices(&from, dest, &to)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn install_across_devices(source: &Path, parent: &Path, dest: &Path) -> io::Result<()> {
+    let temp = ExtractTemp::create(parent)?;
+    let staged = temp.0.join("file");
+    let metadata = fs::symlink_metadata(source)?;
+    if metadata.is_symlink() {
+        symlink(fs::read_link(source)?, &staged)?;
+    } else {
+        let permissions = metadata.permissions();
+        let mut input = if permissions.mode() & 0o400 == 0 {
+            fs::set_permissions(
+                source,
+                fs::Permissions::from_mode(permissions.mode() | 0o400),
+            )?;
+            let input = File::open(source);
+            fs::set_permissions(source, permissions.clone())?;
+            input?
+        } else {
+            File::open(source)?
+        };
+        let mut output = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&staged)?;
+        io::copy(&mut input, &mut output)?;
+        output.set_permissions(permissions)?;
+    }
+    fs::rename(staged, dest)
 }
 
 fn setting(ctx: &Context, key: &str, default: &str) -> OsString {

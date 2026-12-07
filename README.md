@@ -3,10 +3,11 @@
 Manage dotfiles in place with Git. Eave uses yadm's repository layout, paths,
 and configuration keys, so you can use your existing yadm repository directly.
 
-Eave is unreleased. Until the following are fixed, avoid forced clones over an
-existing repository, explicitly ignore sensitive files before staging them
-(an encryption pattern is not enough), and decrypt into an isolated work tree
-before restoring files in place.
+By default, Eave installs encryption patterns as Git exclusions before
+forwarding Git commands. They do not untrack files already in Git, and Git can
+override them with `git add -f` or a higher-priority `.gitignore` rule.
+Git storage inside the working tree is also excluded so a bulk add does not
+normally stage the repository's own files.
 
 ## Install
 

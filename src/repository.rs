@@ -15,7 +15,7 @@ pub(crate) enum Bootstrap {
 }
 
 pub(crate) fn init(ctx: &Context, args: &[OsString], force: bool) -> io::Result<i32> {
-    prepare_repo(ctx, force, "init")?;
+    prepare_init_repo(ctx, force)?;
     debug(ctx, "Init new repo");
     let status = ctx
         .git()
@@ -26,7 +26,7 @@ pub(crate) fn init(ctx: &Context, args: &[OsString], force: bool) -> io::Result<
     if !status.success() {
         return Ok(code(status));
     }
-    configure_repo(ctx)
+    configure_repo(ctx, &ctx.repo)
 }
 
 pub(crate) fn clone(
@@ -61,20 +61,17 @@ pub(crate) fn clone(
     }
 
     display_private_perms(ctx, "initial");
-    prepare_repo(ctx, force, "clone")?;
-    if present(&ctx.repo)? {
-        return Err(io::Error::other(format!(
-            "Unable to clone the repository: '{}' already exists",
-            ctx.repo.display()
-        )));
-    }
+    clone_replaces_repo(ctx, force)?;
     create_parent(&ctx.repo)?;
 
-    let temp = TempDir::new(&ctx.data)?;
+    let parent = ctx.repo.parent().unwrap_or(&ctx.cwd);
+    let temp = TempDir::new(parent)?;
+    let staged = temp.path.join("new-repo.git");
     debug(ctx, "Doing an initial clone of the repository");
     let status = ctx
         .git()
-        .current_dir(&temp.0)
+        .env("GIT_DIR", &staged)
+        .current_dir(&temp.path)
         .args([
             "-c",
             "core.sharedrepository=0600",
@@ -82,21 +79,14 @@ pub(crate) fn clone(
             "--no-checkout",
             "--separate-git-dir",
         ])
-        .arg(&ctx.repo)
+        .arg(&staged)
         .args(git_args)
         .arg("repo.git")
         .status()?;
     if !status.success() {
-        debug(ctx, "Removing repo after failed clone");
-        match fs::remove_dir_all(&ctx.repo) {
-            Ok(()) => {}
-            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-            Err(err) => return Err(err),
-        }
         return Err(io::Error::other("Unable to clone the repository"));
     }
-    let configured = configure_repo(ctx)?;
-    drop(temp);
+    let configured = configure_repo(ctx, &staged)?;
     if configured != 0 {
         return Ok((configured, false, Bootstrap::Skip));
     }
@@ -104,12 +94,16 @@ pub(crate) fn clone(
     // --no-checkout leaves the index empty, even though HEAD has been cloned.
     let status = ctx
         .git()
+        .env("GIT_DIR", &staged)
+        .env("GIT_INDEX_FILE", staged.join("index"))
         .current_dir(&ctx.work)
         .args(["reset", "--quiet", "--", ":/"])
         .status()?;
     if !status.success() {
         return Ok((code(status), false, Bootstrap::Skip));
     }
+    publish_clone(ctx, force, parent, &staged)?;
+    drop(temp);
     create_tracked_private_dirs(ctx)?;
     if !checkout {
         return Ok((0, false, bootstrap));
@@ -162,7 +156,76 @@ pub(crate) fn clone(
     ))
 }
 
-fn prepare_repo(ctx: &Context, force: bool, operation: &str) -> io::Result<()> {
+fn clone_replaces_repo(ctx: &Context, force: bool) -> io::Result<bool> {
+    if ctx.repo.is_dir() {
+        if force {
+            return Ok(true);
+        }
+        return Err(io::Error::other(format!(
+            "Git repo already exists. [{}]\nUse '-f' if you want to force it to be overwritten.",
+            ctx.repo.display()
+        )));
+    }
+    if present(&ctx.repo)? {
+        return Err(io::Error::other(format!(
+            "Unable to clone the repository: '{}' already exists",
+            ctx.repo.display()
+        )));
+    }
+    Ok(false)
+}
+
+fn publish_clone(ctx: &Context, force: bool, parent: &Path, staged: &Path) -> io::Result<()> {
+    if !clone_replaces_repo(ctx, force)? {
+        return fs::rename(staged, &ctx.repo);
+    }
+
+    let mut backup = TempDir::new(parent)?;
+    let previous = backup.path.join("previous-repo.git");
+    fs::rename(&ctx.repo, &previous)?;
+    if let Err(publish_err) = fs::rename(staged, &ctx.repo) {
+        return match fs::rename(&previous, &ctx.repo) {
+            Ok(()) => Err(publish_err),
+            Err(restore_err) => {
+                backup.preserve = true;
+                Err(io::Error::other(format!(
+                    "Unable to publish the cloned repository: {publish_err}; \
+                     unable to restore the original repository: {restore_err}. \
+                     Original repository preserved at '{}'.",
+                    previous.display()
+                )))
+            }
+        };
+    }
+
+    // Only remove old submodule worktrees once the replacement is installed.
+    let cleanup = ctx
+        .git()
+        .env("GIT_DIR", &previous)
+        .env("GIT_WORK_TREE", &ctx.work)
+        .env("GIT_INDEX_FILE", previous.join("index"))
+        .current_dir(&ctx.work)
+        .args(["submodule", "deinit", "-f", "--all"])
+        .status();
+    match cleanup {
+        Ok(status) if status.success() => {}
+        result => {
+            backup.preserve = true;
+            let failure = match result {
+                Ok(status) => status.to_string(),
+                Err(error) => error.to_string(),
+            };
+            return Err(io::Error::other(format!(
+                "Replacement repository installed, but old submodule cleanup failed: {failure}. \
+                 Original repository preserved at '{}'.",
+                previous.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn prepare_init_repo(ctx: &Context, force: bool) -> io::Result<()> {
     if ctx.repo.is_dir() {
         if !force {
             return Err(io::Error::other(format!(
@@ -170,10 +233,7 @@ fn prepare_repo(ctx: &Context, force: bool, operation: &str) -> io::Result<()> {
                 ctx.repo.display()
             )));
         }
-        debug(
-            ctx,
-            format_args!("Removing existing repo prior to {operation}"),
-        );
+        debug(ctx, "Removing existing repo prior to init");
         ctx.git()
             .current_dir(&ctx.work)
             .args(["submodule", "deinit", "-f", "--all"])
@@ -183,7 +243,7 @@ fn prepare_repo(ctx: &Context, force: bool, operation: &str) -> io::Result<()> {
     Ok(())
 }
 
-fn configure_repo(ctx: &Context) -> io::Result<i32> {
+fn configure_repo(ctx: &Context, repo: &Path) -> io::Result<i32> {
     debug(ctx, "Configuring new repo");
     for (key, value) in [
         ("core.bare", OsStr::new("false")),
@@ -193,6 +253,7 @@ fn configure_repo(ctx: &Context) -> io::Result<i32> {
     ] {
         let status = ctx
             .git()
+            .env("GIT_DIR", repo)
             .args(["config", "--local", key])
             .arg(value)
             .status()?;
@@ -627,7 +688,10 @@ fn present(path: &Path) -> io::Result<bool> {
     }
 }
 
-struct TempDir(PathBuf);
+struct TempDir {
+    path: PathBuf,
+    preserve: bool,
+}
 
 impl TempDir {
     fn new(parent: &Path) -> io::Result<Self> {
@@ -636,7 +700,12 @@ impl TempDir {
         loop {
             let path = parent.join(format!("tmp.{pid}.{serial}"));
             match DirBuilder::new().mode(0o700).create(&path) {
-                Ok(()) => return Ok(Self(path)),
+                Ok(()) => {
+                    return Ok(Self {
+                        path,
+                        preserve: false,
+                    });
+                }
                 Err(err) if err.kind() == io::ErrorKind::AlreadyExists => serial += 1,
                 Err(err) => return Err(err),
             }
@@ -646,6 +715,8 @@ impl TempDir {
 
 impl Drop for TempDir {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        if !self.preserve {
+            let _ = fs::remove_dir_all(&self.path);
+        }
     }
 }

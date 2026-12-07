@@ -132,6 +132,7 @@ pub(crate) fn enter(ctx: &Context, args: &[OsString]) -> io::Result<i32> {
         .filter(|p| executable(p.as_ref()))
         .ok_or_else(|| io::Error::other("$SHELL does not refer to an executable."))?;
     ctx.require_repo()?;
+    crate::secrets::sync_excludes(ctx)?;
     let mut command = Command::new(&shell);
     let suffix = shell.as_encoded_bytes();
     let mut directory = "";

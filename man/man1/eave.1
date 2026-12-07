@@ -25,6 +25,10 @@ files are not replaced. Pass
 to skip the bootstrap script or
 .B \-\-bootstrap
 to run it without a prompt.
+With
+.BR \-f ,
+the original repository is kept until the replacement has been fetched and
+its index is ready.
 .TP
 .B eave add ~/.zshrc
 Stage a file, then save changes with
@@ -52,7 +56,8 @@ script, respectively.
 .TP
 .BR "eave encrypt" , " eave decrypt" " [\fB\-l\fR]"
 Encrypt files selected by the encryption patterns, or extract them from the
-archive. Use
+archive. Eave decrypts and extracts the archive in a private staging directory
+before installing files in the working tree. Use
 .B \-l
 to list the contents without extracting.
 .TP

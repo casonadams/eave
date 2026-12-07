@@ -2,6 +2,7 @@
 name = "eave"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.89"
 description = "A Git-backed dotfile manager compatible with yadm repositories"
 license = "MIT"
 repository = "https://github.com/casonadams/eave"

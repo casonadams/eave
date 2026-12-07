@@ -134,6 +134,87 @@ fn config_routes_local_settings_and_git_aliases() {
 }
 
 #[test]
+fn encryption_patterns_exclude_plaintext_before_the_first_stage() {
+    for command in [&["add", "-A"][..], &["stage-all"], &["enter", "git add -A"]] {
+        let home = Home::new();
+        home.yadm(&["init"]);
+        home.yadm(&["gitconfig", "alias.stage-all", "add -A"]);
+        let patterns = home.0.join(".config/yadm/encrypt");
+        fs::write(&patterns, "secret*\n!secret public\n").unwrap();
+        fs::write(home.0.join("secret private"), "untracked plaintext").unwrap();
+        fs::write(home.0.join("secret public"), "explicit exception").unwrap();
+
+        home.yadm(command);
+        let index = home.yadm(&["list", "-a"]);
+        let mut paths = index.split(|&byte| byte == b'\n');
+        assert!(
+            paths.clone().any(|path| path == b"secret public"),
+            "{command:?}"
+        );
+        assert!(
+            !paths
+                .clone()
+                .any(|path| path.starts_with(b".local/share/yadm/repo.git/")),
+            "{command:?}"
+        );
+        assert!(!paths.any(|path| path == b"secret private"), "{command:?}");
+    }
+}
+
+#[test]
+fn removing_encryption_patterns_removes_the_generated_git_exclusion() {
+    let home = Home::new();
+    home.yadm(&["init"]);
+    let patterns = home.0.join(".config/yadm/encrypt");
+    fs::write(&patterns, "was-private\n").unwrap();
+    fs::write(home.0.join("was-private"), "example data").unwrap();
+    home.yadm(&["add", "-A"]);
+    assert!(!home.yadm(&["list", "-a"]).ends_with(b"was-private\n"));
+
+    fs::remove_file(patterns).unwrap();
+    home.yadm(&["add", "-A"]);
+    assert!(home.yadm(&["list", "-a"]).ends_with(b"was-private\n"));
+}
+
+#[test]
+fn failed_exclusion_refresh_does_not_stage_plaintext_on_retry() {
+    let home = Home::new();
+    home.yadm(&["init"]);
+    let ignore = home.0.join(".local/share/yadm/repo.git/info/exclude");
+    let previous = fs::read(&ignore).unwrap();
+    fs::remove_file(&ignore).unwrap();
+    fs::create_dir(&ignore).unwrap();
+    fs::write(home.0.join(".config/yadm/encrypt"), "private\n").unwrap();
+    fs::write(home.0.join("private"), "untracked plaintext").unwrap();
+    fs::write(home.0.join("public"), "example data").unwrap();
+
+    assert!(!home.exec(&["add", "-A"]).status.success());
+    assert!(home.yadm(&["list", "-a"]).is_empty());
+    fs::remove_dir(&ignore).unwrap();
+    fs::write(ignore, previous).unwrap();
+    home.yadm(&["add", "-A"]);
+    let index = home.yadm(&["list", "-a"]);
+    assert!(index.ends_with(b"public\n"));
+    assert!(!index.split(|&b| b == b'\n').any(|file| file == b"private"));
+}
+
+#[test]
+fn repository_storage_stays_untracked_when_auto_exclude_is_disabled() {
+    let home = Home::new();
+    let path = "state/[private]/repo?.git";
+    home.yadm(&["--yadm-repo", path, "init"]);
+    home.yadm(&["config", "yadm.auto-exclude", "false"]);
+    fs::write(home.0.join(".config/yadm/encrypt"), "example-private\n").unwrap();
+    fs::write(home.0.join("example-private"), "intentionally trackable").unwrap();
+
+    home.yadm(&["--yadm-repo", path, "add", "-A"]);
+    assert_eq!(
+        home.yadm(&["--yadm-repo", path, "list", "-a"]),
+        b".config/yadm/config\n.config/yadm/encrypt\nexample-private\n"
+    );
+}
+
+#[test]
 fn path_overrides_and_custom_worktree_do_not_use_home() {
     let home = Home::new();
     let work = home.0.join("work");

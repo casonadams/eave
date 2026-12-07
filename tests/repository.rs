@@ -111,6 +111,75 @@ fn clone_skips_path_type_conflicts_and_checks_out_raw_filenames() {
 }
 
 #[test]
+fn failed_forced_clone_preserves_local_commit_and_index() {
+    let target = Home::new();
+    target.yadm(&["init", "-b", "local"]);
+    let file = target.0.join("local");
+    fs::write(&file, b"committed\n").unwrap();
+    target.yadm(&["add", "local"]);
+    target.yadm(&["commit", "-m", "local commit"]);
+    let head = target.yadm(&["rev-parse", "HEAD"]);
+
+    fs::write(&file, b"staged\n").unwrap();
+    target.yadm(&["add", "local"]);
+    fs::write(&file, b"unstaged\n").unwrap();
+    let output = target
+        .command()
+        .args(["clone", "-f", "--no-bootstrap"])
+        .arg(target.0.join("missing-source"))
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    assert_eq!(target.yadm(&["rev-parse", "HEAD"]), head);
+    assert_eq!(target.yadm(&["show", "HEAD:local"]), b"committed\n");
+    assert_eq!(target.yadm(&["show", ":local"]), b"staged\n");
+    assert_eq!(fs::read(file).unwrap(), b"unstaged\n");
+}
+
+#[test]
+fn forced_clone_replaces_overridden_repo_without_overwriting_worktree_conflicts() {
+    let source = Home::new();
+    source.yadm(&["init", "-b", "dotfiles"]);
+    fs::write(source.0.join("local"), b"incoming\n").unwrap();
+    fs::write(source.0.join("new"), b"new file\n").unwrap();
+    source.yadm(&["add", "local", "new"]);
+    source.yadm(&["commit", "-m", "incoming commit"]);
+
+    let target = Home::new();
+    let repo = target.0.join("custom/repo.git");
+    let yadm = |args: &[&str]| {
+        ok(target
+            .command()
+            .arg("--yadm-repo")
+            .arg(&repo)
+            .args(args)
+            .output()
+            .unwrap())
+    };
+    yadm(&["init", "-b", "local"]);
+    fs::write(target.0.join("local"), b"original\n").unwrap();
+    yadm(&["add", "local"]);
+    yadm(&["commit", "-m", "old commit"]);
+
+    let source_repo = source.repo();
+    yadm(&[
+        "clone",
+        "-f",
+        "--no-bootstrap",
+        source_repo.to_str().unwrap(),
+    ]);
+
+    assert_eq!(
+        yadm(&["rev-parse", "HEAD"]),
+        source.yadm(&["rev-parse", "HEAD"])
+    );
+    assert_eq!(yadm(&["show", ":local"]), b"incoming\n");
+    assert_eq!(fs::read(target.0.join("local")).unwrap(), b"original\n");
+    assert_eq!(fs::read(target.0.join("new")).unwrap(), b"new file\n");
+}
+
+#[test]
 fn upgrade_restores_earlier_submodules_on_refusal_and_stages_tracked_archive_on_success() {
     let module = Home::new();
     module.yadm(&["init", "-b", "dotfiles"]);

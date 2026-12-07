@@ -220,6 +220,7 @@ fn dispatch(
     }
     let Some(args) = parsed else {
         ctx.require_repo()?;
+        secrets::sync_excludes(ctx)?;
         ctx.ensure_private_dirs()?;
         state.changes = true;
         let git_name = if name == "gitconfig" {
