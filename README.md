@@ -27,7 +27,6 @@ sudo apt install eave
 ```
 
 APT signing key fingerprint: `3460 85C9 D53A 1AF3 77DF 70D7 C5DA 0C01 4FF6 E270`.
-Standalone `.deb` files are also available in [GitHub Releases](https://github.com/casonadams/eave/releases).
 
 Fedora (DNF; x86-64 and ARM64):
 
@@ -41,8 +40,9 @@ DNF checks both repository metadata and package signatures. The signing key
 fingerprint is `34A6 EE26 A6E9 5FB4 9B9F 445A E611 A09F 0F7B 5CB4`.
 
 Install from [crates.io](https://crates.io/crates/eave) with `cargo install --locked eave`,
-or check [GitHub Releases](https://github.com/casonadams/eave/releases) for a prebuilt
-archive for your platform. Build from a checkout with `cargo install --locked --path .`.
+or download a prebuilt archive, `.deb`, or signed `.rpm` from
+[GitHub Releases](https://github.com/casonadams/eave/releases).
+Build from a checkout with `cargo install --locked --path .`.
 
 Or install with [mise](https://mise.jdx.dev/) and a Rust toolchain:
 

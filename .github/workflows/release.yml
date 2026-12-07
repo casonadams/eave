@@ -92,6 +92,7 @@ jobs:
   checksums:
     needs: [release-please, build-release]
     runs-on: ubuntu-24.04
+    environment: rpm-signing
     permissions:
       contents: write
     env:
@@ -102,15 +103,23 @@ jobs:
         with:
           ref: ${{ needs.release-please.outputs.tag }}
           persist-credentials: false
-      - run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'eave-*.tar.gz' --dir dist
-      - name: Build and upload Debian packages
+      - name: Install RPM packaging tools
         run: |
-          bash packaging/build-debs.sh "$TAG" dist dist
-          gh release upload "$TAG" dist/eave_*.deb --repo "$GITHUB_REPOSITORY" --clobber
+          sudo apt-get update
+          sudo apt-get install -y rpm gnupg
+      - run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'eave-*.tar.gz' --dir dist
+      - name: Build Debian packages
+        run: bash packaging/build-debs.sh "$TAG" dist dist
+      - name: Build signed RPMs
+        env:
+          EAVE_RPM_SIGNING_KEY: ${{ secrets.EAVE_RPM_SIGNING_KEY }}
+        run: bash packaging/build-rpms.sh "$TAG" dist dist
+      - name: Upload packages
+        run: gh release upload "$TAG" dist/eave_*.deb dist/eave-*.rpm --repo "$GITHUB_REPOSITORY" --clobber
       - name: Upload checksums
         working-directory: dist
         run: |
-          sha256sum -- eave-*.tar.gz eave_*.deb > SHA256SUMS
+          sha256sum -- eave-*.tar.gz eave_*.deb eave-*.rpm > SHA256SUMS
           gh release upload "$TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
 
   refresh-package-site:
