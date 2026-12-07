@@ -19,7 +19,8 @@ output=$(cd -- "$1" && pwd)
 work=$(mktemp -d)
 trap 'gpgconf --homedir "$work/signing" --kill gpg-agent >/dev/null 2>&1 || :; rm -rf -- "$work"' EXIT
 mkdir -m 700 "$work/signing" "$work/verify"
-mkdir -p "$work/download" "$work/repository/pool/main/e/eave"
+packages="$work/repository/pool/main/e/eave"
+mkdir -p "$packages"
 export GNUPGHOME="$work/signing"
 printf '%s\n' "$EAVE_APT_SIGNING_KEY" | gpg --batch --quiet --import 2>/dev/null || {
   echo 'Could not import APT signing key' >&2; exit 1;
@@ -36,60 +37,19 @@ verify_secrets=$(gpg --homedir "$work/verify" --batch --with-colons --list-secre
 }
 fingerprint=$public_fingerprints
 
-# Select the newest published stable release with all three uploaded assets.
-gh api --paginate --slurp 'repos/casonadams/eave/releases?per_page=100' > "$work/releases.json"
-python3 - "$work/releases.json" > "$work/tag" <<'PY'
-import json, re, sys
-
-with open(sys.argv[1], encoding='utf-8') as f:
-    releases = [release for page in json.load(f) for release in page]
-def eligible(r):
-    tag = r['tag_name']
-    if (r['draft'] or r['prerelease'] or not r['published_at']
-            or not re.fullmatch(r'v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', tag)):
-        return False
-    names = {a['name'] for a in r['assets'] if a['state'] == 'uploaded'}
-    version = tag[1:]
-    return {'SHA256SUMS', f'eave_{version}_amd64.deb', f'eave_{version}_arm64.deb'} <= names
-releases = [r for r in releases if eligible(r)]
-if not releases:
-    sys.exit('No stable published release with SHA256SUMS and both Debian packages')
-print(max(releases, key=lambda r: r['published_at'])['tag_name'])
-PY
-read -r tag < "$work/tag"
-version=${tag#v}
-gh release download "$tag" --repo casonadams/eave --pattern SHA256SUMS --dir "$work/download"
-for arch in amd64 arm64; do
-  name="eave_${version}_${arch}.deb"
-  gh release download "$tag" --repo casonadams/eave --pattern "$name" --dir "$work/download"
-  python3 - "$work/download/SHA256SUMS" "$work/download/$name" <<'PY'
-import hashlib, os, re, sys
-checksums, package = sys.argv[1:]
-name = os.path.basename(package)
-with open(checksums, encoding='utf-8') as f:
-    matches = [m.group(1).lower() for line in f
-               if (m := re.fullmatch(r'([0-9a-fA-F]{64}) [ *](.+)\n?', line)) and m.group(2) == name]
-if len(matches) != 1:
-    sys.exit(f'Expected exactly one SHA256SUMS entry for {name}')
-h = hashlib.sha256()
-with open(package, 'rb') as f:
-    for chunk in iter(lambda: f.read(1024 * 1024), b''):
-        h.update(chunk)
-if h.hexdigest() != matches[0]:
-    sys.exit(f'SHA256 mismatch for {name}')
-PY
-  package="$work/download/$name"
+python3 "$script_dir/release-packages.py" deb "$packages" > "$work/packages"
+while read -r version arch name; do
+  package="$packages/$name"
   [[ $(dpkg-deb -f "$package" Package) == eave && $(dpkg-deb -f "$package" Version) == "$version" && $(dpkg-deb -f "$package" Architecture) == "$arch" ]] || {
     echo "Invalid package metadata: $name" >&2; exit 1;
   }
-  cp -- "$package" "$work/repository/pool/main/e/eave/$name"
-done
+done < "$work/packages"
 
 cd -- "$work/repository"
 for arch in amd64 arm64; do
   index="dists/stable/main/binary-$arch"
   mkdir -p -- "$index"
-  dpkg-scanpackages --arch "$arch" pool /dev/null > "$index/Packages"
+  dpkg-scanpackages --multiversion --arch "$arch" pool /dev/null > "$index/Packages"
   gzip -n -9 -c "$index/Packages" > "$index/Packages.gz"
 done
 apt-ftparchive \
