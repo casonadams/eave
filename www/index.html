@@ -41,6 +41,13 @@
     </header>
     <section id="install">
       <h2>Install</h2>
+      <p>Homebrew (macOS and Linux):</p>
+      <pre><code>brew install casonadams/tap/eave</code></pre>
+      <p>Fedora (DNF; Eave 0.1.0 is available for x86-64):</p>
+      <pre><code>curl -fsSLO https://casonadams.github.io/eave/rpm/eave.repo
+sudo install -m 0644 eave.repo /etc/yum.repos.d/eave.repo
+sudo dnf install eave</code></pre>
+      <p>DNF verifies the repository and package signatures. Signing key fingerprint: <code>34A6 EE26 A6E9 5FB4 9B9F 445A E611 A09F 0F7B 5CB4</code>.</p>
       <p>Install from crates.io or check GitHub Releases for a prebuilt archive for your platform:</p>
       <pre><code>cargo install --locked eave</code></pre>
       <p>Or install with <a href="https://mise.jdx.dev/">mise</a> and a Rust toolchain:</p>

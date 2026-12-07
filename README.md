@@ -6,6 +6,23 @@ An eave is the edge of a roof. This one keeps the dotfiles in `$HOME` under Git.
 
 ## Install
 
+Homebrew:
+
+```sh
+brew install casonadams/tap/eave
+```
+
+Fedora (DNF; Eave 0.1.0 is available for x86-64):
+
+```sh
+curl -fsSLO https://casonadams.github.io/eave/rpm/eave.repo
+sudo install -m 0644 eave.repo /etc/yum.repos.d/eave.repo
+sudo dnf install eave
+```
+
+DNF checks both repository metadata and package signatures. The signing key
+fingerprint is `34A6 EE26 A6E9 5FB4 9B9F 445A E611 A09F 0F7B 5CB4`.
+
 Install from crates.io with `cargo install --locked eave`, or check
 [GitHub Releases](https://github.com/casonadams/eave/releases) for a prebuilt
 archive for your platform. Build from a checkout with `cargo install --locked --path .`.

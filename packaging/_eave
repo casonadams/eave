@@ -1,0 +1,3 @@
+#compdef eave
+source /usr/share/eave/eave.plugin.zsh
+_eave "$@"
