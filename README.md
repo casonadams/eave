@@ -41,8 +41,9 @@ source <(eave completion zsh)  # after compinit or zload setup
 eave man | man -l -
 ```
 
-If you use zload, you can load `casonadams/eave` as a plugin instead of sourcing
-the generated script. Install the binary separately.
+If you use [zload](https://github.com/casonadams/zload), a Zsh plugin manager,
+run `zload casonadams/eave` instead of sourcing the generated completion script.
+Install the Eave binary separately.
 
 ## Use
 
